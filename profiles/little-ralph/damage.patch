@@ -1,0 +1,17 @@
+--- core.cpp
++++ core.cpp
+@@ -219,2 +219,14 @@
+         uint32_t w = rd32(c, pc);
++        // SLPS-01853 loads its collision code from disc into interpreted RAM.
++        // Apply only to matching instructions so overlay changes are harmless.
++        if (ralph::no_damage) {
++            if (pc == 0x800e4078 && w == 0x9182000b && c->r[31] == 0x800df284)
++                w = 0x34020001; // report immunity to enemy contact
++            else if (pc == 0x800ec8fc && w == 0x10620009)
++                w = 0x10000009; // take spike protection branch
++            else if (pc == 0x800d3f74 && w == 0x30828000)
++                w = 0x34028000; // take crush protection branch
++        }
++
++
+         uint32_t next = pc + 4;

@@ -117,3 +117,15 @@ Spelets SDK-vänteloop för VBlank löpte därefter ut 2967 gånger under provet
 Testpaketet med eget titel-ID RALP01853 extraherades och eboot.bin, boot.exe och disc.bin jämfördes med byggkatalogen. Hela paketet (107085824 byte) återlästes från konsolens /data/pkg med SHA-256 `4a8b7d6a16d24952042b55dd8896a7d7ba491ccf8360ba3cb96baea1da8e546f`. Första körningen på fysisk konsol återstår.
 
 Det slutliga PS4-bygget nådde 1-1 i shadPS4. Styrkorsinmatning flyttade Ralph från startporten till kaféet (build/ralph-final-shad-idle.png och build/ralph-final-shad-move.png). Samma gemensamma BIOS-ändring klarade smoke-testet och det separata Linux-provet för Worms. Den svenska snabbmatchens bild vid f5100 var byteidentisk med 0.11-referensen.
+
+## Little Ralph 0.02 · ljud och paketikon
+
+Den gemensamma PS4-ljudvägen omvandlar nu 147 SPU-sampel till 160 utgående sampel med fast kvot. Ljudkön styr gästtempot och vid låg kö prioriteras ny ljudproduktion framför nästa bild. Ett fyra sekunder långt 440 Hz-prov med jämn respektive pulserande inmatning gav byteidentisk stereo-PCM och förbrukade exakt 176400 källsampel i båda fallen.
+
+PS4-bygget nådde banan 1-1 i shadPS4 och Ralph flyttade sig till kaféet. Första loggintervallet innehöll 1024 tysta utgående sampel medan kön fylldes. Samtliga följande intervall till och med bild 2400 hade audio_missing=0 och audio_dropped=0. Den genererade 512×512-ikonen verifierades byte för byte i paketet. FTP-återläsningen av 107610112 byte gav SHA-256 `528b9e8bab15a5e7a136df2b3c310a6828d827cba222d91df646541e1e97c483`. Lyssning på fysisk konsol återstår.
+
+## Little Ralph 0.03 · fuskmeny
+
+I shadPS4 pausade L3 + R3 bana 1-1. Kryss slog på No damage, ner och kryss ökade antalet reservliv från två till tre, cirkel återupptog spelet och ett nytt besök visade tre liv. No damage gick att slå av. Bild: build/ralph-003-menu.png.
+
+Ett separat Linux-prov med samma kollisionsändring körde identiska start-, höger- och hoppinmatningar till bild 4500. Utan skydd återstod noll reservliv, med skydd återstod båda. Provet täcker första banan. Spikar, klämskador och senare banor har inte provats separat. Paketet återlästes från konsolens /data/pkg med SHA-256 `1d4a3239af84c3ef15f55cbea43d8cfaec6fbf251361daa530044aa675ac3e28`.

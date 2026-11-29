@@ -19,51 +19,37 @@ Stereo ring[capacity];
 std::atomic<unsigned> written{}, consumed{};
 std::atomic<int> peak{};
 int port = -1;
+std::atomic<bool> active{};
 FILE* report;
 std::atomic<unsigned> missing{}, dropped{}, music_frames{};
 
 // The game produces 44.1 kHz in guest time. AudioOut consumes 48 kHz in real time.
-// Adjust the conversion rate gradually as the queued duration changes.
+// Preserve pitch across scheduling jitter. The producer paces against queue depth.
 unsigned fill(Stereo (&out)[block]) {
-    constexpr unsigned target = 4096;
+    constexpr unsigned target = 3072;
     static bool primed;
     static unsigned fraction;
-    constexpr double nominal = 44100.0 / 48000;
-    static unsigned previous_end;
-    static double input_per_output = nominal;
     static int fade;
     unsigned start = consumed.load(std::memory_order_relaxed);
     const unsigned end = written.load(std::memory_order_acquire);
     const unsigned available = end - start;
-    // Observe actual incoming samples per hardware block, including slow game frames.
-    // Averaging over ~170 ms keeps individual SPU/CPU scheduling bursts out of the pitch.
-    const double arrival = double(end - previous_end) / block;
-    previous_end = end;
-    input_per_output += (arrival - input_per_output) / 16;
     if (!primed && available >= target) {
         primed = true;
         fade = 0;
     }
     unsigned n = 0;
     if (primed) {
-        // Drain modest excess or replenish a deficit over the next 32 blocks.
-        const double desired = input_per_output + (double(available) - target) / (32 * block);
-        // React immediately when the remaining queue would run dry within three
-        // hardware blocks. A genuine producer stall still drains and is counted.
-        const double reserve_limit = double(available) / (3 * block);
-        const double rate = std::clamp(std::min(desired, reserve_limit), nominal * 0.25, nominal * 1.08);
-        const unsigned step = unsigned(65536 * rate);
         unsigned used = 0;
         for (; n < block && used + 1 < available; ++n) {
             const Stereo a = ring[(start + used) % capacity], b = ring[(start + used + 1) % capacity];
             fade = std::min(fade + 1, 64);
             auto sample = [&](int x, int y) {
-                return int16_t((x + int((int64_t(y-x)*fraction) >> 16)) * fade / 64);
+                return int16_t((x + (y - x) * int(fraction) / 160) * fade / 64);
             };
             out[n] = {sample(a.left,b.left), sample(a.right,b.right)};
-            fraction += step;
-            used += fraction >> 16;
-            fraction &= 65535;
+            fraction += 147;
+            used += fraction / 160;
+            fraction %= 160;
         }
         consumed.store(start + used, std::memory_order_release);
         if (n < block) {
@@ -90,6 +76,7 @@ void* play(void*) {
 #endif
         const int rc = sceAudioOutOutput(port, pcm);
         if (rc < 0) {
+            active.store(false);
             std::fprintf(report, "AudioOut output error=%08x\n", unsigned(rc));
             std::fflush(report);
             return nullptr;
@@ -114,11 +101,17 @@ void ps4_audio_init(FILE* log) {
     port = sceAudioOutOpen(ORBIS_USER_SERVICE_USER_ID_SYSTEM, ORBIS_AUDIO_OUT_PORT_TYPE_MAIN,
                            0, block, 48000, ORBIS_AUDIO_OUT_PARAM_FORMAT_S16_STEREO);
     OrbisPthread thread{};
+    active.store(port >= 0);
     int rc = port < 0 ? port : scePthreadCreate(&thread, nullptr, play, nullptr, "PS1 audio");
     if (rc == 0) scePthreadDetach(thread);
-    else if (port >= 0) { sceAudioOutClose(port); port = -1; }
+    else if (port >= 0) { active.store(false); sceAudioOutClose(port); port = -1; }
     std::fprintf(log, "AudioOut init=%08x playback=%08x\n", unsigned(init), unsigned(rc));
     std::fflush(log);
+}
+
+int ps4_audio_queue_depth() {
+    if (!active.load()) return -1;
+    return int(written.load(std::memory_order_relaxed) - consumed.load(std::memory_order_acquire));
 }
 
 int ps4_audio_peak(unsigned& silent_frames, unsigned& lost_frames, unsigned& menu_frames) {

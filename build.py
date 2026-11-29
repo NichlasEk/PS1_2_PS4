@@ -97,7 +97,7 @@ def extract_menu_music(raw, target):
                 bank.write(sector[24:2328])
 
 
-def build_ps4(out, generated, config, raw, front):
+def build_ps4(out, generated, config, raw, front, ralph):
     stage = out / 'app0'
     stage.mkdir(exist_ok=True)
     runtime = VENDOR / 'runtime/src'
@@ -108,6 +108,9 @@ def build_ps4(out, generated, config, raw, front):
     run('patch', '--silent', '--output', cdrom, out/'host/cdrom.cpp', ROOT/'patches/orbis-cdrom.patch')
     core = out/'core.cpp'
     run('patch', '--silent', '--output', core, out/'host/core.cpp', ROOT/'patches/orbis-fatal.patch')
+    if ralph:
+        run('patch', '--silent', core, ROOT/'profiles/little-ralph/damage.patch')
+        sources.append(ROOT/'profiles/little-ralph/cheats.cpp')
     sources[sources.index(runtime/'core.cpp')] = core
     sources[sources.index(runtime/'gpu.cpp')] = out/'host/gpu.cpp'
     sources[sources.index(runtime/'bios.cpp')] = out/'host/bios.cpp'
@@ -124,6 +127,8 @@ def build_ps4(out, generated, config, raw, front):
         obj = out / (source.name + '.o')
         cpp = source.suffix == '.cpp'
         flags = ['-D_GNU_SOURCE', '-std=c++17', '-isystem', SDK/'include/c++/v1'] if cpp else []
+        if ralph and source.name in ('host_ps4.cpp', 'core.cpp'):
+            flags.extend(['-DRALPH_CHEATS', '-include', ROOT/'profiles/little-ralph/cheats.h'])
         if front and cpp:
             flags.extend(['-DWORMS_MENU_MUSIC', '-DWORMS_PAD'])
         if source.name == 'bios.cpp':
@@ -177,9 +182,11 @@ def main():
         sys.exit('Invalid PS-X EXE RAM range or truncated payload')
     digest = hashlib.sha256(data).hexdigest()
     worms = digest == WORMS_BOOT
-    log_name = 'worms-recomp-013' if worms else ('little-ralph-001' if digest == RALPH_BOOT else 'ps1-recomp')
+    log_name = 'worms-recomp-013' if worms else ('little-ralph-003' if digest == RALPH_BOOT else 'ps1-recomp')
     if worms:
         out = out.with_name(out.name + '-v013')
+    elif digest == RALPH_BOOT:
+        out = out.with_name(out.name + '-v003')
     out.mkdir(exist_ok=True)
     front = out/'front' if worms else None
     if front:
@@ -200,8 +207,8 @@ def main():
     if args.smoke:
         run(sys.executable, VENDOR/'tests/run_program.py', host/'ps1-host', '--exe', exe,
             '--headless', '--expect', 'hello from a recompiled PlayStation program')
-    build_ps4(out, host/'ps1-host_generated', config, raw, front)
-    (out/'app-version.txt').write_text('0.13\n' if worms else '0.01\n')
+    build_ps4(out, host/'ps1-host_generated', config, raw, front, digest == RALPH_BOOT)
+    (out/'app-version.txt').write_text('0.13\n' if worms else ('0.03\n' if digest == RALPH_BOOT else '0.01\n'))
     print(f'PS4 app0: {out / "app0"}')
 
 

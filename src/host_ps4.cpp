@@ -6,6 +6,7 @@
 #include <orbis/UserService.h>
 
 extern FILE* ps4_diagnostics;
+int ps4_audio_queue_depth();
 void ps4_audio_init(FILE* log);
 int ps4_audio_peak(unsigned& silent_frames, unsigned& lost_frames, unsigned& menu_frames);
 
@@ -135,7 +136,7 @@ void host_pad_sticks(uint8_t out[4]) {
 }
 void host_pad_rumble(int, int) {}
 
-static bool present_frame() {
+static bool present_frame(bool force = false) {
     int x, y, w, h;
     bool enabled, rgb24;
     gpu_display_info(&x, &y, &w, &h, &enabled, &rgb24);
@@ -146,13 +147,13 @@ static bool present_frame() {
         if (sceVideoOutGetFlipStatus(video, &status) < 0) fatal("VideoOut status failed");
         if (status.flipArg < flips - 1 || status.currentBuffer == index) return false;
     }
-    if (texture && frame % 2 == 0) return false;
+    if (!force && texture && frame % 2 == 0) return false;
     // Many menu vblanks scan out the same picture. Compare only visible VRAM,
     // including the wrapped part of a row, before expanding it to 1080p.
     const size_t bytes = size_t(w) * (rgb24 ? 3 : 2);
     const size_t offset = (unsigned(x) * 2) & 2047;
     const size_t first = std::min(bytes, 2048 - offset);
-    bool changed = w != last_w || h != last_h || enabled != last_enabled || rgb24 != last_rgb24;
+    bool changed = force || w != last_w || h != last_h || enabled != last_enabled || rgb24 != last_rgb24;
     if (enabled && bytes <= 2048) {
         last_image.resize(bytes * h);
         for (int j = 0; j < h; ++j) {
@@ -203,6 +204,10 @@ static bool present_frame() {
         }
         memcpy(dst, line.data(), line.size() * sizeof(line[0]));
     }
+#ifdef RALPH_CHEATS
+    if (ralph::menu_open())
+        ralph::draw_menu(static_cast<uint32_t*>(target), output_width, output_height, pitch / 4);
+#endif
     if (texture) {
         SDL_UnlockTexture(texture);
         SDL_RenderClear(renderer);
@@ -219,15 +224,40 @@ static bool present_frame() {
 void host_frame(Cpu*) {
     ++frame;
     if (pad >= 0 && scePadReadState(pad, &pad_data) < 0) pad_data = {};
-    // Pace the guest at the runtime's 60 vblanks/s even if VideoOut is busy.
-    // A long stall starts a new deadline instead of a burst of catch-up frames.
-    auto start = sceKernelGetProcessTime();
-    if (deadline > start) sceKernelUsleep(static_cast<unsigned>(deadline - start));
-    auto ready = sceKernelGetProcessTime();
-    if (ready > deadline + 16667) deadline = ready;
+#ifdef RALPH_CHEATS
+    static unsigned held_on_close;
+    held_on_close &= pad_data.buttons;
+    pad_data.buttons &= ~held_on_close;
+    ralph::menu_input(pad_data.buttons);
+    if (ralph::menu_open()) {
+        // Pause the guest at vblank while the host continues to poll the pad.
+        while (ralph::menu_open()) {
+            present_frame(true);
+            sceKernelUsleep(33333);
+            if (scePadReadState(pad, &pad_data) < 0 || !pad_data.connected)
+                pad_data = {};
+            ralph::menu_input(pad_data.buttons);
+        }
+        held_on_close = pad_data.buttons;
+        pad_data.buttons = 0;
+        last_w = -1;
+    }
+#endif
+    // AudioOut clocks the guest. Keep a few blocks in reserve for expensive draws.
+    const auto start = sceKernelGetProcessTime();
+    int depth = ps4_audio_queue_depth();
+    while (depth > 4096 && sceKernelGetProcessTime() - start < 25000) {
+        sceKernelUsleep(1000);
+        depth = ps4_audio_queue_depth();
+    }
+    if (depth < 0 && deadline > start)
+        sceKernelUsleep(static_cast<unsigned>(deadline - start));
+    const auto ready = sceKernelGetProcessTime();
+    if (depth >= 0 || ready > deadline + 16667) deadline = ready;
     deadline += 16666 + (frame % 3 != 0);
     pace_us += ready - start;
-    displayed += present_frame();
+    if (depth < 0 || depth >= 2048 || frame % 3 == 0)
+        displayed += present_frame();
     const auto now = sceKernelGetProcessTime();
     present_us += now - ready;
     if (frame % 120 == 0) {

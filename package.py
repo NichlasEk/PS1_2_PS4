@@ -48,6 +48,8 @@ for name in ['sce_sys/icon0.png', 'sce_sys/about/right.sprx',
     source = sample/name
     if tid == 'WRMS02332' and name == 'sce_sys/icon0.png':
         source = ROOT/'profiles/worms/assets/icon0.png'
+    if tid == 'RALP01853' and name == 'sce_sys/icon0.png':
+        source = ROOT/'profiles/little-ralph/assets/icon0.png'
     shutil.copyfile(source, stage/name)
     files.append(name)
 sfo = 'sce_sys/param.sfo'

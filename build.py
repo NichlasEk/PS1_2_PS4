@@ -18,6 +18,10 @@ REV = '56ba6bf5794e360ae83022a36e329960f0707213'
 SDK = Path(os.environ.get('OO_PS4_TOOLCHAIN', '/opt/openorbis/OpenOrbis/PS4Toolchain'))
 
 
+WORMS_BOOT = '96f0bad58b1d18a9dfc593f3e52eee5efe44b430eb8ca3a4be16b5f8e8dbb9c7'
+RALPH_BOOT = '0b06145219479726a9360813444c6799f99265f4f78e7e5b999371297fe6e5a8'
+
+
 def run(*args):
     subprocess.run(args, check=True)
 
@@ -106,6 +110,7 @@ def build_ps4(out, generated, config, raw, front):
     run('patch', '--silent', '--output', core, out/'host/core.cpp', ROOT/'patches/orbis-fatal.patch')
     sources[sources.index(runtime/'core.cpp')] = core
     sources[sources.index(runtime/'gpu.cpp')] = out/'host/gpu.cpp'
+    sources[sources.index(runtime/'bios.cpp')] = out/'host/bios.cpp'
     sources[sources.index(runtime/'spu.cpp')] = out/'host/spu.cpp'
     sources.extend([ROOT/'src/xa_audio.cpp', ROOT/'src/xa_decode.cpp'])
     if front:
@@ -121,7 +126,7 @@ def build_ps4(out, generated, config, raw, front):
         flags = ['-D_GNU_SOURCE', '-std=c++17', '-isystem', SDK/'include/c++/v1'] if cpp else []
         if front and cpp:
             flags.extend(['-DWORMS_MENU_MUSIC', '-DWORMS_PAD'])
-        if source == runtime/'bios.cpp':
+        if source.name == 'bios.cpp':
             flags.extend(['-I', ROOT/'src/orbis'])
         if source == runtime/'main.cpp':
             flags.append('-Dmain=recompiled_main')
@@ -170,7 +175,9 @@ def main():
     addr, size = struct.unpack_from('<II', data, 0x18)
     if not size or size > len(data)-2048 or (addr & 0x1fffff) + size > 0x200000:
         sys.exit('Invalid PS-X EXE RAM range or truncated payload')
-    worms = not args.smoke and hashlib.sha256(data).hexdigest() == '96f0bad58b1d18a9dfc593f3e52eee5efe44b430eb8ca3a4be16b5f8e8dbb9c7'
+    digest = hashlib.sha256(data).hexdigest()
+    worms = digest == WORMS_BOOT
+    log_name = 'worms-recomp-013' if worms else ('little-ralph-001' if digest == RALPH_BOOT else 'ps1-recomp')
     if worms:
         out = out.with_name(out.name + '-v013')
     out.mkdir(exist_ok=True)
@@ -182,11 +189,13 @@ def main():
         exe.write_bytes(data)
     config = out/'game_config.cpp'
     config.write_text('#include "psxrecomp.h"\nconst char* game_exe_path() { return ' +
-                      (json.dumps(name) if name else 'nullptr') + '; }\n')
+                      (json.dumps(name) if name else 'nullptr') + '; }\n' +
+                      'const char* game_log_name() { return ' + json.dumps(log_name) + '; }\n')
     print(f'BOOT {name or "hello"}  SHA256 {hashlib.sha256(data).hexdigest()}', flush=True)
     host = out/'host'
     run('cmake', '-S', ROOT, '-B', host, '-G', 'Ninja', f'-DBOOT_EXE={exe}',
-        f'-DGAME_CONFIG={config}', f'-DFRONT_DIR={front or ""}', '-DCMAKE_BUILD_TYPE=Release')
+        f'-DGAME_CONFIG={config}', f'-DFRONT_DIR={front or ""}',
+        f'-DRALPH_PROFILE={"ON" if digest == RALPH_BOOT else "OFF"}', '-DCMAKE_BUILD_TYPE=Release')
     run('cmake', '--build', host, '--target', 'ps1-host', '-j4')
     if args.smoke:
         run(sys.executable, VENDOR/'tests/run_program.py', host/'ps1-host', '--exe', exe,

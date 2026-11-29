@@ -1,0 +1,20 @@
+--- bios.cpp
++++ bios.cpp
+@@ -255,7 +255,16 @@
+ 
+ static void a0_call(Cpu* c, uint32_t fn) {
+     switch (fn) {
+-        case 0x13:  // setjmp
++        case 0x13: {  // setjmp: same guest context consumed by HookEntryInt.
++            const uint32_t buf = A(c, 0);
++            wr32(c, buf, c->r[31]);
++            wr32(c, buf + 4, c->r[29]);
++            wr32(c, buf + 8, c->r[30]);
++            for (int i = 0; i < 8; ++i) wr32(c, buf + 12 + 4 * i, c->r[16 + i]);
++            wr32(c, buf + 44, c->r[28]);
++            ret(c, 0);
++            return;
++        }
+         case 0x14: unimplemented(c, 0xA0, fn); return;
+         case 0x17: ret(c, (uint32_t)strcmp(cstr(A(c, 0)).c_str(), cstr(A(c, 1)).c_str())); return;
+         case 0x18: ret(c, (uint32_t)strncmp(cstr(A(c, 0)).c_str(), cstr(A(c, 1)).c_str(), A(c, 2))); return;

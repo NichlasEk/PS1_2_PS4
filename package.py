@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Stage SDK metadata and package a local build directory for console testing."""
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import shutil
 import subprocess
-from build import ROOT, SDK
+from build import ROOT, SDK, RALPH_BOOT, WORMS_BOOT
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('build_dir', type=Path)
@@ -13,11 +14,18 @@ args = parser.parse_args()
 out = args.build_dir.resolve()
 stage = out/'app0'
 game = (stage/'disc.bin').is_file()
-title = 'Worms Armageddon Recomp Test' if game else 'PS1 Recomp Smoke Test'
+title, tid = 'PS1 Recomp Smoke Test', 'PSRC00001'
+if game:
+    digest = hashlib.sha256((stage/'boot.exe').read_bytes()).hexdigest()
+    if digest == WORMS_BOOT:
+        title, tid = 'Worms Armageddon Recomp Test', 'WRMS02332'
+    elif digest == RALPH_BOOT:
+        title, tid = 'The Adventure of Little Ralph', 'RALP01853'
+    else:
+        parser.error('No package title ID configured for this disc')
 version_file = out/'app-version.txt'
 version = version_file.read_text().strip() if version_file.exists() else (
     '0.02' if (out/'front/front_table.c').is_file() else '0.01')
-tid = 'WRMS02332' if game else 'PSRC00001'
 cid = f'IV0000-{tid}_00-PS1RECOMPTEST001'
 pkg = SDK/'bin/linux/PkgTool.Core'
 os.environ['OO_PS4_TOOLCHAIN'] = str(SDK)
@@ -38,7 +46,7 @@ for name in ['sce_sys/icon0.png', 'sce_sys/about/right.sprx',
              'sce_module/libc.prx', 'sce_module/libSceFios2.prx']:
     (stage/name).parent.mkdir(parents=True, exist_ok=True)
     source = sample/name
-    if game and name == 'sce_sys/icon0.png':
+    if tid == 'WRMS02332' and name == 'sce_sys/icon0.png':
         source = ROOT/'profiles/worms/assets/icon0.png'
     shutil.copyfile(source, stage/name)
     files.append(name)

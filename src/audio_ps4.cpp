@@ -114,7 +114,7 @@ void ps4_audio_init(FILE* log) {
     port = sceAudioOutOpen(ORBIS_USER_SERVICE_USER_ID_SYSTEM, ORBIS_AUDIO_OUT_PORT_TYPE_MAIN,
                            0, block, 48000, ORBIS_AUDIO_OUT_PARAM_FORMAT_S16_STEREO);
     OrbisPthread thread{};
-    int rc = port < 0 ? port : scePthreadCreate(&thread, nullptr, play, nullptr, "Worms audio");
+    int rc = port < 0 ? port : scePthreadCreate(&thread, nullptr, play, nullptr, "PS1 audio");
     if (rc == 0) scePthreadDetach(thread);
     else if (port >= 0) { sceAudioOutClose(port); port = -1; }
     std::fprintf(log, "AudioOut init=%08x playback=%08x\n", unsigned(init), unsigned(rc));

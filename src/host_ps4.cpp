@@ -39,7 +39,7 @@ void host_log_set(bool) {}
 void host_set_screenshots(const std::vector<int>&, const std::string&) {}
 void host_set_script(const std::string&) {}
 
-bool host_init(const char*, bool) {
+bool host_init(const char* title, bool) {
     if (SDL_Init(0) < 0)
         return false;
     sceUserServiceInitialize(nullptr);
@@ -64,7 +64,7 @@ bool host_init(const char*, bool) {
             fprintf(log, "VideoOut allocate rc=%08x\n", unsigned(result));
             if (result == 0) {
                 result = sceKernelMapNamedDirectMemory(&buffers[0], stride * buffer_count,
-                    ORBIS_KERNEL_PROT_CPU_RW | ORBIS_KERNEL_PROT_GPU_RW, 0, backing, alignment, "Worms display");
+                    ORBIS_KERNEL_PROT_CPU_RW | ORBIS_KERNEL_PROT_GPU_RW, 0, backing, alignment, "PS1 display");
                 fprintf(log, "VideoOut map rc=%08x\n", unsigned(result));
                 if (result == 0) {
                     for (int i = 1; i < buffer_count; ++i)
@@ -91,7 +91,7 @@ bool host_init(const char*, bool) {
         SDL_DisplayMode mode{};
         if (SDL_InitSubSystem(SDL_INIT_VIDEO) < 0 || SDL_GetCurrentDisplayMode(0, &mode) < 0)
             fatal("SDL video startup: %s", SDL_GetError());
-        auto* window = SDL_CreateWindow("Worms", 0, 0, mode.w, mode.h, 0);
+        auto* window = SDL_CreateWindow(title, 0, 0, mode.w, mode.h, 0);
         if (!window || !(renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE)))
             fatal("SDL window or renderer: %s", SDL_GetError());
         output_width = 960;

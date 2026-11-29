@@ -107,3 +107,13 @@ Användaren bekräftade att menymusiken i 0.12 fungerar på fysisk PS4. I en sve
 0.13 låter Worms använda både pekplattans klick och R3 som PS1 Select. Paketet återlästes i sin helhet från konsolens /data/pkg med SHA-256 `38264d5f554b78bed88e7a652a60c33fff481ea63db674d2dc08285ef2b62359`.
 
 I shadPS4 under spelarens egen tur öppnade R3 panelen, höger flyttade markeringen, cirkel stängde panelen och R3 öppnade den igen. Bilderna från PS4-bygget finns lokalt i build/pad013-open.png, build/pad013-marked.png, build/pad013-chosen.png och build/pad013-reopened.png. R3 på fysisk konsol återstår att prova.
+
+## Little Ralph 0.01 · SLPS-01853
+
+Skivans SHA-256 är `c4fbdc43ed302671636b18851782140ac3f761377b858ec55d6c7d9b5e3979eb`. Analysen av startprogrammet hittade 778 funktioner. Första Linux-körningen gav en svart bild och återkommande CD-timeouter. CD-enheten signalerade avbrottet för kommandot CdlNop, men IRQ-spåret visade att BIOS försökte anropa adress noll. Gästens A0:13 (setjmp) hade returnerat utan att spara returadressen och registren i bufferten för HookEntryInt. Efter att dessa värden sparades i gästens RAM nådde samma bygge bana 1-1.
+
+Spelets SDK-vänteloop för VBlank löpte därefter ut 2967 gånger under provet till f3001. Loopen gör fyra RAM-åtkomster per varv. Ralph-profilen lägger till åtta gästcykler per varv för att modellera väntetiden ungefärligt. Det gav noll VSync-timeouter under det nya Linux-provet. Med höger på f2750 och kryss på f2840 rullar kameran fram till kaféet och Ralph är i luften på f2855.
+
+Testpaketet med eget titel-ID RALP01853 extraherades och eboot.bin, boot.exe och disc.bin jämfördes med byggkatalogen. Hela paketet (107085824 byte) återlästes från konsolens /data/pkg med SHA-256 `4a8b7d6a16d24952042b55dd8896a7d7ba491ccf8360ba3cb96baea1da8e546f`. Första körningen på fysisk konsol återstår.
+
+Det slutliga PS4-bygget nådde 1-1 i shadPS4. Styrkorsinmatning flyttade Ralph från startporten till kaféet (build/ralph-final-shad-idle.png och build/ralph-final-shad-move.png). Samma gemensamma BIOS-ändring klarade smoke-testet och det separata Linux-provet för Worms. Den svenska snabbmatchens bild vid f5100 var byteidentisk med 0.11-referensen.

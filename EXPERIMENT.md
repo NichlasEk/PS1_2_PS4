@@ -105,3 +105,5 @@ I det slutliga shadPS4-provet verifierades huvudmenyn med återkommande inmatnin
 Användaren bekräftade att menymusiken i 0.12 fungerar på fysisk PS4. I en svensk snabbmatch på Linux öppnade ett ensamt Select-tryck vapenpanelen när turpilen stod över masken. Två tryck åt höger markerade Granatkastare. Kryss lämnade panelen öppen i ett separat prov. Cirkel stängde den och nästa gång panelen öppnades stod markeringen kvar på Granatkastare. Skärmbilder finns lokalt i build/013grenade_5240.png, build/013grenade_5350.png och build/013grenade_5460.png.
 
 0.13 låter Worms använda både pekplattans klick och R3 som PS1 Select. Paketet återlästes i sin helhet från konsolens /data/pkg med SHA-256 `38264d5f554b78bed88e7a652a60c33fff481ea63db674d2dc08285ef2b62359`.
+
+I shadPS4 under spelarens egen tur öppnade R3 panelen, höger flyttade markeringen, cirkel stängde panelen och R3 öppnade den igen. Bilderna från PS4-bygget finns lokalt i build/pad013-open.png, build/pad013-marked.png, build/pad013-chosen.png och build/pad013-reopened.png. R3 på fysisk konsol återstår att prova.

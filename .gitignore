@@ -1,0 +1,10 @@
+/build/
+/private/
+/vendor/
+__pycache__/
+*.bin
+*.cue
+*.iso
+*.chd
+*.exe
+*.pkg

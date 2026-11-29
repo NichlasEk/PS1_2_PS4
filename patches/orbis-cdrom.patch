@@ -1,0 +1,87 @@
+--- cdrom.cpp
++++ cdrom.cpp
+@@ -6,10 +6,13 @@
+ 
+ #include "runtime.h"
+ #include "xa_audio.h"
++#ifdef WORMS_MENU_MUSIC
++#include "menu_music.h"
++#endif
+ 
+ namespace {
+ 
+-std::vector<uint8_t> g_disc;  // whole image in memory (raw 2352-byte sectors)
++FILE* g_disc = nullptr;
+ uint32_t g_sectors = 0;
+ 
+ constexpr uint64_t kCpuHz = 33868800;
+@@ -79,21 +82,19 @@
+             }
+         }
+     }
+-    std::ifstream b(bin, std::ios::binary);
+-    if (!b) return false;
+-    b.seekg(0, std::ios::end);
+-    size_t n = (size_t)b.tellg();
+-    b.seekg(0);
+-    g_disc.resize(n);
+-    b.read((char*)g_disc.data(), (std::streamsize)n);
+-    g_sectors = (uint32_t)(n / 2352);
++    if (g_disc) fclose(g_disc);
++    g_disc = fopen(bin.c_str(), "rb");
++    if (!g_disc || fseek(g_disc, 0, SEEK_END)) return false;
++    long length = ftell(g_disc);
++    if (length <= 0 || length % 2352) return false;
++    g_sectors = static_cast<uint32_t>(length / 2352);
+     return true;
+ }
+ 
+ bool cd_read_sector_user(uint32_t lba, uint8_t* out) {
+     if (lba >= g_sectors) return false;
+-    memcpy(out, &g_disc[(size_t)lba * 2352 + 24], 2048);
+-    return true;
++    return !fseek(g_disc, static_cast<long>(lba) * 2352 + 24, SEEK_SET)
++        && fread(out, 1, 2048, g_disc) == 2048;
+ }
+ 
+ bool cd_find_file(const char* path, uint32_t* lba, uint32_t* size) {
+@@ -144,6 +145,13 @@
+         p.size() > 2 ? p[2] : 0);
+     const uint64_t ack = 50000;
+     auto stat = [&]() { return std::vector<uint8_t>{status_byte()}; };
++#ifdef WORMS_MENU_MUSIC
++    if (cmd == 0x06 || cmd == 0x1B || cmd == 0x08 || cmd == 0x09 || cmd == 0x0A ||
++        cmd == 0x15 || cmd == 0x16 ||
++        (cmd == 0x0D && p.size() >= 2 && (p[0] != g_filter_file || p[1] != g_filter_chan)) ||
++        (cmd == 0x0E && !p.empty() && (p[0] & 0x48) != 0x48))
++        menu_music_stop();
++#endif
+     switch (cmd) {
+         case 0x01: queue(c, 3, stat(), ack); break;
+         case 0x02:
+@@ -200,14 +208,22 @@
+     g_pending.pop_front();
+     if (p.irq == 1) {
+         if (!g_reading) { if (!g_pending.empty()) schedule(c, 1000); return; }
+-        if (g_cur < g_sectors) memcpy(g_sector, &g_disc[(size_t)g_cur * 2352], 2352);
++        if (g_cur < g_sectors) {
++            if (fseek(g_disc, static_cast<long>(g_cur) * 2352, SEEK_SET) ||
++                fread(g_sector, 1, sizeof g_sector, g_disc) != sizeof g_sector)
++                fatal("disc read failed at LBA %u", g_cur);
++        }
+         else memset(g_sector, 0, sizeof g_sector);
+         if (g_log_cd && (g_cur % 256) == 0) logf("cd", "sector lba=%u", g_cur);
+         g_cur++;
+         uint64_t per = kCpuHz / ((g_mode & 0x80) ? 150 : 75);
+         if ((g_mode & 0x40) && g_sector[15] == 2 && (g_sector[18] & 0x44) == 0x44) {
+-            if (!(g_mode & 8) || (g_sector[16] == g_filter_file && g_sector[17] == g_filter_chan))
+-                xa_sector(g_sector);
++            if (!(g_mode & 8) || (g_sector[16] == g_filter_file && g_sector[17] == g_filter_chan)) {
++#ifdef WORMS_MENU_MUSIC
++                if (!(g_mode & 8) || !menu_music_sector(g_cur - 1, g_sector))
++#endif
++                    xa_sector(g_sector);
++            }
+             queue(c, 1, {}, per);
+             return;
+         }

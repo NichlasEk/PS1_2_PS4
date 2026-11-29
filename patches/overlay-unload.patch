@@ -1,0 +1,22 @@
+--- core.cpp
++++ core.cpp
+@@ -155,6 +155,9 @@
+ 
+ extern "C" void rt_register_table(const PsxFunc* t, unsigned n) {
+     for (unsigned i = 0; i < n; i++) g_funcs[t[i].addr] = t[i].fn;
++}
++extern "C" void rt_unregister_table(const PsxFunc* t, unsigned n) {
++    for (unsigned i = 0; i < n; ++i) g_funcs.erase(t[i].addr);
+ }
+ void rt_override(uint32_t addr, void (*fn)(Cpu*)) { g_overrides[addr] = fn; }
+ 
+@@ -399,7 +402,8 @@
+             uint32_t tp = target & 0x1FFFFFFFu;
+             if (tp == 0xA0 || tp == 0xB0 || tp == 0xC0 || g_funcs.count(norm(target)) || g_overrides.count(norm(target))) {
+                 psx_call(c, target);
+-                pc = pc + 8;
++                // A native context restore can change both the stack and the return address.
++                pc = link_reg == 31 ? c->r[31] : pc + 8;
+                 continue;
+             }
+         }

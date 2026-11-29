@@ -1,0 +1,47 @@
+--- spu.cpp
++++ spu.cpp
+@@ -1,10 +1,14 @@
+ // The sound processing unit: 24 ADPCM voices with ADSR envelopes, 512 KB of sound RAM, the IRQ at a
+ // programmable address (games use it as a stream clock) and a stereo mix pushed to the host audio device.
+-// Reverb, noise, frequency modulation and CD audio are not modelled yet.
++// Reverb, noise and frequency modulation are not modelled yet.
+ #include <algorithm>
+ #include <cstring>
+ 
+ #include "runtime.h"
++#include "xa_audio.h"
++#ifdef WORMS_MENU_MUSIC
++#include "menu_music.h"
++#endif
+ 
+ void host_audio_push(const int16_t* stereo, int frames);
+ 
+@@ -231,6 +235,11 @@
+     bool enabled = reg(0x1AA) & 0x8000;
+     bool unmuted = reg(0x1AA) & 0x4000;
+     int mvl = vol(reg(0x180)), mvr = vol(reg(0x182));
++#ifdef WORMS_MENU_MUSIC
++    const bool cd_enabled = reg(0x1AA) & 1;
++    menu_music_gain(cd_enabled ? std::clamp((int16_t(reg(0x1B0)) * mvl) >> 15, -32768, 32767) : 0,
++                    cd_enabled ? std::clamp((int16_t(reg(0x1B2)) * mvr) >> 15, -32768, 32767) : 0);
++#endif
+     for (int i = 0; i < kStepSamples; i++) {
+         int64_t l = 0, r = 0;
+         if (enabled) {
+@@ -248,9 +257,15 @@
+                 advance(c, v, n);
+             }
+         }
++        if (!unmuted) l = r = 0;
++        int cd_l, cd_r;
++        xa_sample(cd_l, cd_r);
++        if (reg(0x1AA) & 1) {
++            l += (cd_l * int(int16_t(reg(0x1B0)))) >> 15;
++            r += (cd_r * int(int16_t(reg(0x1B2)))) >> 15;
++        }
+         l = (l * mvl) >> 15;
+         r = (r * mvr) >> 15;
+-        if (!unmuted) l = r = 0;
+         out[i * 2] = (int16_t)std::clamp<int64_t>(l, -32768, 32767);
+         out[i * 2 + 1] = (int16_t)std::clamp<int64_t>(r, -32768, 32767);
+     }

@@ -1,0 +1,19 @@
+--- core.cpp
++++ core.cpp
+@@ -16,6 +16,16 @@
+ void fatal(const char* fmt, ...) {
+     va_list ap;
+     va_start(ap, fmt);
++    extern FILE* ps4_diagnostics;
++    if (ps4_diagnostics) {
++        va_list copy;
++        va_copy(copy, ap);
++        std::fprintf(ps4_diagnostics, "FATAL frame=%d ", host_frame_number());
++        std::vfprintf(ps4_diagnostics, fmt, copy);
++        va_end(copy);
++        std::fputc('\n', ps4_diagnostics);
++        std::fflush(ps4_diagnostics);
++    }
+     std::fprintf(stderr, "FATAL: ");
+     std::vfprintf(stderr, fmt, ap);
+     std::fprintf(stderr, "\n");

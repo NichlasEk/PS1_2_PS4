@@ -1,0 +1,88 @@
+--- gpu.cpp
++++ gpu.cpp
+@@ -112,7 +112,62 @@
+     };
+     int b0 = bias(x1, y1, x2, y2), b1 = bias(x2, y2, x0, y0), b2 = bias(x0, y0, x1, y1);
+     int sgn = area > 0 ? 1 : -1;
+-    int64_t a = area * sgn;
++    const uint32_t a = static_cast<uint32_t>(area * sgn);
++    // Clipping limits the area to 1023*511. For an in-triangle numerator
++    // n <= 256*a we have n*a < 2^48. Rounding the reciprocal up therefore
++    // adds less than 1/a to n/a, preserving floor(n/a) even at an edge.
++    const uint64_t reciprocal = ((uint64_t{1} << 48) + a - 1) / a;
++    auto divide_area = [reciprocal](uint32_t n) { return int((n * reciprocal) >> 48); };
++    const bool shade = s.gouraud && (!s.textured || !s.raw) &&
++        (v[0].r != v[1].r || v[0].r != v[2].r || v[0].g != v[1].g ||
++         v[0].g != v[2].g || v[0].b != v[1].b || v[0].b != v[2].b);
++    // A solid or vertically shaded opaque triangle has one colour per scanline
++    // (four repeating colours with dithering). Clip against the same biased edges
++    // as the general rasterizer before writing a span directly to VRAM.
++    const int dx[3] = {(y1-y2)*sgn, (y2-y0)*sgn, (y0-y1)*sgn};
++    auto horizontal_delta = [&](int Vtx::*component) {
++        return dx[0]*(v[0].*component) + dx[1]*(v[1].*component) + dx[2]*(v[2].*component);
++    };
++    if (!s.textured && !s.semi && !g_check_mask && minx <= maxx &&
++        (!shade || (!horizontal_delta(&Vtx::r) && !horizontal_delta(&Vtx::g) && !horizontal_delta(&Vtx::b)))) {
++        int w[3] = {((x2-x1)*(miny-y1) - (y2-y1)*(minx-x1))*sgn,
++                    ((x0-x2)*(miny-y2) - (y0-y2)*(minx-x2))*sgn,
++                    ((x1-x0)*(miny-y0) - (y1-y0)*(minx-x0))*sgn};
++        const int dy[3] = {(x2-x1)*sgn, (x0-x2)*sgn, (x1-x0)*sgn};
++        const int biases[3] = {b0,b1,b2};
++        const uint16_t mask = g_set_mask ? 0x8000 : 0;
++        for (int y = miny; y <= maxy; ++y) {
++            int lo = 0, hi = maxx-minx;
++            for (int e = 0; e < 3; ++e) {
++                const int edge = w[e]+biases[e];
++                if (edge < 0) {
++                    if (dx[e] <= 0) { hi = -1; break; }
++                    lo = std::max(lo, (-edge+dx[e]-1)/dx[e]);
++                } else if (dx[e] < 0) hi = std::min(hi, edge/-dx[e]);
++            }
++            if (lo <= hi) {
++                auto color = [&](int Vtx::*component) {
++                    return shade ? divide_area(w[0]*(v[0].*component) + w[1]*(v[1].*component) +
++                                               w[2]*(v[2].*component)) : v[0].*component;
++                };
++                int r=color(&Vtx::r), g=color(&Vtx::g), b=color(&Vtx::b);
++                auto* dst = g_vram + y*1024 + minx + lo;
++                int n = hi-lo+1;
++                if (g_dither && s.gouraud) {
++                    uint16_t pattern[4];
++                    for (int i=0; i<4; ++i) {
++                        int d=kDither[y&3][(minx+lo+i)&3];
++                        pattern[i]=pack555(std::clamp(r+d,0,255),std::clamp(g+d,0,255),
++                                           std::clamp(b+d,0,255)) | mask;
++                    }
++                    for (; n>=4; n-=4, dst+=4) memcpy(dst,pattern,sizeof(pattern));
++                    memcpy(dst,pattern,size_t(n)*sizeof(*dst));
++                } else std::fill_n(dst,n,pack555(r,g,b) | mask);
++            }
++            for (int e=0; e<3; ++e) w[e]+=dy[e];
++        }
++        return;
++    }
+     for (int y = miny; y <= maxy; y++) {
+         for (int x = minx; x <= maxx; x++) {
+             int64_t w0 = ((int64_t)(x2 - x1) * (y - y1) - (int64_t)(y2 - y1) * (x - x1)) * sgn;
+@@ -120,15 +175,15 @@
+             int64_t w2 = ((int64_t)(x1 - x0) * (y - y0) - (int64_t)(y1 - y0) * (x - x0)) * sgn;
+             if (w0 + b0 < 0 || w1 + b1 < 0 || w2 + b2 < 0) continue;
+             int r, g, b;
+-            if (s.gouraud) {
+-                r = (int)((w0 * v[0].r + w1 * v[1].r + w2 * v[2].r) / a);
+-                g = (int)((w0 * v[0].g + w1 * v[1].g + w2 * v[2].g) / a);
+-                b = (int)((w0 * v[0].b + w1 * v[1].b + w2 * v[2].b) / a);
++            if (shade) {
++                r = divide_area(w0 * v[0].r + w1 * v[1].r + w2 * v[2].r);
++                g = divide_area(w0 * v[0].g + w1 * v[1].g + w2 * v[2].g);
++                b = divide_area(w0 * v[0].b + w1 * v[1].b + w2 * v[2].b);
+             } else { r = v[0].r; g = v[0].g; b = v[0].b; }
+             bool semi = s.semi;
+             if (s.textured) {
+-                int u = (int)((w0 * v[0].u + w1 * v[1].u + w2 * v[2].u + a / 2) / a);
+-                int vv = (int)((w0 * v[0].v + w1 * v[1].v + w2 * v[2].v + a / 2) / a);
++                int u = divide_area(w0 * v[0].u + w1 * v[1].u + w2 * v[2].u + a / 2);
++                int vv = divide_area(w0 * v[0].v + w1 * v[1].v + w2 * v[2].v + a / 2);
+                 uint16_t t = fetch_texel(u, vv, s.clut_x, s.clut_y, s.page_x, s.page_y, s.depth);
+                 if (t == 0) continue;
+                 int tr = (t & 31) << 3, tg = ((t >> 5) & 31) << 3, tb = ((t >> 10) & 31) << 3;

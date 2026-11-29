@@ -7,7 +7,7 @@ Play the European PlayStation edition of **Worms Armageddon** on PS4 using your 
 | What you need | What to look for |
 | --- | --- |
 | PS4 | A console where you can install homebrew PKGs. Allow about 1.1 GiB free for the build, plus room to install the finished game. |
-| Installer | [Download EutherPort-Worms-Installer-0.01.pkg](https://github.com/NichlasEk/OrbisRecompProvisioner/releases/download/worms-installer-0.01/EutherPort-Worms-Installer-0.01.pkg) (12.5 MiB). |
+| Installer | [Download EutherPort-Worms-Installer-0.01.pkg](https://github.com/NichlasEk/PS1_2_PS4/releases/download/worms-0.13/EutherPort-Worms-Installer-0.01.pkg) (12.5 MiB). |
 | Disc image | **Worms Armageddon**, Europe, **SLES-02332** (French, Dutch, Swedish, Norwegian, Danish). The supported dump has a single MODE2/2352 BIN of **552,863,472 bytes**. |
 | Computer | A web browser on the same local network as the PS4. Firefox was used for the walkthrough below. |
 
